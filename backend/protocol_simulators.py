@@ -15,13 +15,14 @@ from datetime import datetime, timezone
 try:
     import paho.mqtt.client as mqtt
     from asyncua import Client as OPCUAClient, Server as OPCUAServer, ua
-    from pymodbus.client.sync import ModbusTcpClient
-    from pymodbus.server.sync import StartTcpServer
+    from pymodbus.client import ModbusTcpClient
+    from pymodbus.server import StartTcpServer
     from pymodbus.device import ModbusDeviceIdentification
     from pymodbus.datastore import ModbusSequentialDataBlock, ModbusSlaveContext, ModbusServerContext
     import aiohttp
 except ImportError as e:
     logging.warning(f"Some protocol libraries not available: {e}")
+    # Continue with simulation even if libraries are missing
 
 logger = logging.getLogger(__name__)
 

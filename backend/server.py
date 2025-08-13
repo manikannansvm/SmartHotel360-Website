@@ -354,30 +354,137 @@ async def get_dashboard_stats():
         "execution_stats": execution_stats
     }
 
+# Import protocol simulators
+from protocol_simulators import (
+    simulator_manager, 
+    INDUSTRIAL_DEVICE_PRESETS,
+    RESTAPISimulator,
+    MQTTSimulator,
+    OPCUASimulator,
+    ModbusSimulator
+)
+
 # Protocol simulation endpoints
-@api_router.post("/simulate/rest-api")
-async def simulate_rest_api(endpoint_config: Dict[str, Any]):
-    """Simulate REST API call for testing"""
-    # This will be implemented with actual HTTP requests
-    return {"status": "simulated", "config": endpoint_config}
+@api_router.post("/simulators")
+async def create_simulator(simulator_request: Dict[str, Any]):
+    """Create a new protocol simulator"""
+    simulator_id = simulator_request.get("id", str(uuid.uuid4()))
+    protocol_type = simulator_request.get("protocol_type")
+    config = simulator_request.get("config", {})
+    
+    if not protocol_type:
+        raise HTTPException(status_code=400, detail="Protocol type is required")
+    
+    success = await simulator_manager.create_simulator(simulator_id, protocol_type, config)
+    if success:
+        return {"simulator_id": simulator_id, "status": "created", "protocol_type": protocol_type}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to create simulator")
 
-@api_router.post("/simulate/mqtt")
-async def simulate_mqtt(mqtt_config: Dict[str, Any]):
-    """Simulate MQTT message for testing"""
-    # This will be implemented with paho-mqtt
-    return {"status": "simulated", "config": mqtt_config}
+@api_router.get("/simulators")
+async def list_simulators():
+    """List all active simulators"""
+    return await simulator_manager.list_simulators()
 
-@api_router.post("/simulate/opc-ua")
-async def simulate_opc_ua(opc_config: Dict[str, Any]):
-    """Simulate OPC UA node interaction for testing"""
-    # This will be implemented with asyncua
-    return {"status": "simulated", "config": opc_config}
+@api_router.delete("/simulators/{simulator_id}")
+async def delete_simulator(simulator_id: str):
+    """Stop and delete a simulator"""
+    success = await simulator_manager.stop_simulator(simulator_id)
+    if success:
+        return {"message": "Simulator stopped successfully"}
+    else:
+        raise HTTPException(status_code=404, detail="Simulator not found")
 
-@api_router.post("/simulate/modbus")
-async def simulate_modbus(modbus_config: Dict[str, Any]):
-    """Simulate Modbus TCP interaction for testing"""
-    # This will be implemented with pymodbus
-    return {"status": "simulated", "config": modbus_config}
+@api_router.post("/simulate/rest-api/{simulator_id}")
+async def simulate_rest_api(simulator_id: str, request_data: Dict[str, Any]):
+    """Execute REST API simulation"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, RESTAPISimulator):
+        raise HTTPException(status_code=404, detail="REST API simulator not found")
+    
+    result = await simulator.simulate_request(request_data)
+    return result
+
+@api_router.post("/simulate/mqtt/{simulator_id}")
+async def simulate_mqtt_publish(simulator_id: str, message_data: Dict[str, Any]):
+    """Simulate MQTT message publishing"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, MQTTSimulator):
+        raise HTTPException(status_code=404, detail="MQTT simulator not found")
+    
+    result = await simulator.publish_message(message_data)
+    return result
+
+@api_router.post("/simulate/mqtt/{simulator_id}/energy-meter")
+async def simulate_energy_meter_data(simulator_id: str):
+    """Simulate energy meter data via MQTT"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, MQTTSimulator):
+        raise HTTPException(status_code=404, detail="MQTT simulator not found")
+    
+    result = await simulator.simulate_energy_meter_data()
+    return result
+
+@api_router.post("/simulate/opc-ua/{simulator_id}/read")
+async def simulate_opc_ua_read(simulator_id: str, read_request: Dict[str, Any]):
+    """Simulate OPC UA node read"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, OPCUASimulator):
+        raise HTTPException(status_code=404, detail="OPC UA simulator not found")
+    
+    node_id = read_request.get("node_id")
+    if not node_id:
+        raise HTTPException(status_code=400, detail="Node ID is required")
+    
+    result = await simulator.read_node(node_id)
+    return result
+
+@api_router.post("/simulate/opc-ua/{simulator_id}/write")
+async def simulate_opc_ua_write(simulator_id: str, write_request: Dict[str, Any]):
+    """Simulate OPC UA node write"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, OPCUASimulator):
+        raise HTTPException(status_code=404, detail="OPC UA simulator not found")
+    
+    node_id = write_request.get("node_id")
+    value = write_request.get("value")
+    
+    if not node_id or value is None:
+        raise HTTPException(status_code=400, detail="Node ID and value are required")
+    
+    result = await simulator.write_node(node_id, value)
+    return result
+
+@api_router.post("/simulate/modbus/{simulator_id}/read")
+async def simulate_modbus_read(simulator_id: str, read_request: Dict[str, Any]):
+    """Simulate Modbus register read"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, ModbusSimulator):
+        raise HTTPException(status_code=404, detail="Modbus simulator not found")
+    
+    address = read_request.get("address", 0)
+    count = read_request.get("count", 1)
+    
+    result = await simulator.read_holding_registers(address, count)
+    return result
+
+@api_router.post("/simulate/modbus/{simulator_id}/write")
+async def simulate_modbus_write(simulator_id: str, write_request: Dict[str, Any]):
+    """Simulate Modbus register write"""
+    simulator = await simulator_manager.get_simulator(simulator_id)
+    if not simulator or not isinstance(simulator, ModbusSimulator):
+        raise HTTPException(status_code=404, detail="Modbus simulator not found")
+    
+    address = write_request.get("address", 0)
+    value = write_request.get("value", 0)
+    
+    result = await simulator.write_holding_register(address, value)
+    return result
+
+@api_router.get("/device-presets")
+async def get_device_presets():
+    """Get predefined industrial device configurations"""
+    return INDUSTRIAL_DEVICE_PRESETS
 
 # Background task for test execution
 async def execute_test_case(execution_id: str, test_case: Dict[str, Any]):
